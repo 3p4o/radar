@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>radar — link maker</title>
+  <style>
+    :root{font-family:Inter,ui-sans-serif,system-ui,Segoe UI,Roboto,"Helvetica Neue",Arial;background:#0b0c0f;color:#e6e6e6}
+    body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px}
+    .card{width:100%;max-width:760px;background:rgba(255,255,255,0.03);padding:28px;border-radius:12px;box-shadow:0 6px 30px rgba(0,0,0,0.6)}
+    h1{margin:0 0 12px;font-weight:600;font-size:20px;text-transform:none}
+    p{margin:0 0 18px;color:#bdbdbd;font-size:14px}
+    label{display:block;font-size:13px;margin-bottom:6px;color:#cfcfcf}
+    input[type="url"], input[type="text"]{width:100%;padding:10px 12px;border-radius:8px;border:1px solid rgba(255,255,255,0.06);background:transparent;color:inherit;font-size:15px}
+    .row{display:flex;gap:10px;margin-top:12px}
+    button{border:0;padding:10px 12px;border-radius:8px;font-weight:600;cursor:pointer}
+    .btn-primary{background:#1f2937;color:#fff}
+    .btn-ghost{background:transparent;border:1px solid rgba(255,255,255,0.06);color:#ddd}
+    .output{margin-top:16px;display:flex;gap:8px;align-items:center}
+    .output input{flex:1}
+    .note{margin-top:10px;color:#9aa0a6;font-size:13px}
+    .danger{color:#ff7b7b}
+    .footer{margin-top:18px;color:#8f98a0;font-size:13px}
+  </style>
+</head>
+<body>
+  <main class="card" id="app">
+    <h1>radar link maker</h1>
+    <p>paste any url, click generate. share the generated `?u=...` link and it will redirect to the original.</p>
+
+    <label for="src">paste link</label>
+    <input id="src" type="url" placeholder="https://example.com/some/path" />
+
+    <div class="row">
+      <button id="gen" class="btn-primary">generate link</button>
+      <button id="clear" class="btn-ghost" type="button">clear</button>
+    </div>
+
+    <div class="output" id="outwrap" style="display:none">
+      <input id="out" type="text" readonly />
+      <button id="copy" class="btn-ghost">copy</button>
+    </div>
+
+    <p class="note">generated links look like: <code>https://radar.website.xyz/?u=ENCODED_LINK</code></p>
+    <p class="footer">works on static hosts like github pages. opens the original link in a new tab when visited.</p>
+  </main>
+
+<script>
+(function(){
+  const src = document.getElementById('src');
+  const gen = document.getElementById('gen');
+  const outwrap = document.getElementById('outwrap');
+  const out = document.getElementById('out');
+  const copy = document.getElementById('copy');
+  const clear = document.getElementById('clear');
+
+  function base64urlEncode(str){
+    try {
+      const b = btoa(unescape(encodeURIComponent(str)));
+      return b.replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+    } catch(e){ return encodeURIComponent(str); }
+  }
+
+  function base64urlDecode(str){
+    try {
+      str = str.replace(/-/g,'+').replace(/_/g,'/');
+      const pad = str.length % 4;
+      if(pad) str += '='.repeat(4 - pad);
+      return decodeURIComponent(escape(atob(str)));
+    } catch(e){ return null; }
+  }
+
+  function makeShareLink(original){
+    if(!/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(original)){
+      original = 'https://' + original;
+    }
+    const token = base64urlEncode(original);
+    return location.origin + location.pathname + '?u=' + token;
+  }
+
+  gen.addEventListener('click', ()=>{
+    const val = src.value.trim();
+    if(!val){
+      alert('paste a valid url first');
+      return;
+    }
+    let maybe = val;
+    if(!/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(maybe) && !/^[^\\s@]+\\.[^\\s@]+/.test(maybe)){
+      if(!confirm('that string doesnt look like a url. still continue?')) return;
+    }
+    const link = makeShareLink(maybe);
+    out.value = link;
+    outwrap.style.display = 'flex';
+    out.select();
+  });
+
+  copy.addEventListener('click', async ()=>{
+    try{
+      await navigator.clipboard.writeText(out.value);
+      copy.textContent = 'copied';
+      setTimeout(()=>copy.textContent='copy',900);
+    }catch(e){
+      alert('copy failed, just select the box and ctrl+c');
+    }
+  });
+
+  clear.addEventListener('click', ()=>{
+    src.value = '';
+    out.value = '';
+    outwrap.style.display = 'none';
+    src.focus();
+  });
+
+  function tryRedirectFromQuery(){
+    const q = new URLSearchParams(location.search);
+    if(!q.has('u')) return;
+    const token = q.get('u');
+    if(!token) return;
+    const target = base64urlDecode(token) || decodeURIComponent(token || '');
+    if(!/^https?:\/\//i.test(target)){
+      const fixed = 'https://' + target;
+      if(/^https?:\/\//i.test(fixed)){
+        location.replace(fixed);
+        return;
+      }
+      document.getElementById('app').innerHTML = '<h1 class="danger">invalid or unsafe target</h1><p>the provided link could not be parsed.</p>';
+      return;
+    }
+    location.replace(target);
+  }
+
+  tryRedirectFromQuery();
+})();
+</script>
+</body>
+</html>
